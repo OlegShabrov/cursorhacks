@@ -60,6 +60,8 @@ python C:\cursor_hacks\sniper\sniper.py drag 2 "Card" 7 "Trash"
 python C:\cursor_hacks\sniper\sniper.py type 12 "Search" "hello" --enter
 python C:\cursor_hacks\sniper\sniper.py scroll 15 "Table" right --steps 5
 python C:\cursor_hacks\sniper\sniper.py hotkey "Ctrl+S"
+python C:\cursor_hacks\sniper\sniper.py langs
+python C:\cursor_hacks\sniper\sniper.py langs set ru en
 python C:\cursor_hacks\sniper\sniper.py reset
 ```
 
@@ -73,6 +75,10 @@ python C:\cursor_hacks\sniper\sniper.py reset
 | `type N "label" "text"` | Clicks block N (label verified), types text, returns post-action screenshot |
 | `scroll N "label" DIRECTION [--steps N]` | Scrolls over block N: `up`/`down` = wheel, `left`/`right` = Shift+wheel |
 | `hotkey "Ctrl+S"` | Presses a key combination (5s on-screen countdown), returns post-action screenshot |
+| `langs` | Shows current OCR languages, available codes, installed models |
+| `langs set ru en` | Sets OCR languages, downloads missing models, persists across sessions |
+| `langs add ja` | Adds a language to the current OCR selection |
+| `langs reset` | Resets OCR languages to default `ru en` |
 | `minimize W` / `maximize W` / `close W` | Window management; W = uid or unique title substring |
 | `reset` | Ends the session |
 
@@ -136,15 +142,17 @@ reset
 
 ## Agent rules
 
-1. Always open and study the **screenshot** after every command that returns one.
-2. Block numbers come **only from black square badges** on the screenshot.
-3. **Always pass block id and label together** — copy the visible text from the screenshot:
+1. **Never run sniper commands in parallel.** If the response is `AnotherSniperBusy`, wait and retry — one command at a time.
+2. **Non-English UI:** before `analyze`, run `langs set ru en` (or other codes). Use `langs` to see available codes and current selection.
+3. Always open and study the **screenshot** after every command that returns one.
+4. Block numbers come **only from black square badges** on the screenshot.
+5. **Always pass block id and label together** — copy the visible text from the screenshot:
    `click 57 "Search"`, `dblclick 12 "Report.txt"`, `scroll 15 "Table" right`, `type 57 "Search" "query"`, `drag 4 "Card" 9 "Trash"`.
-4. Before acting, verify on the screenshot that id and label point to the right element.
-5. Address windows by **uid** (stable) or unique title substring — never by list position.
-6. Never call `focus` — use `analyze --uid U` / `analyze --window "Title"`.
-7. After any action, use the newly returned screenshot; the old one is stale.
-8. Call `reset` when the task is done.
+6. Before acting, verify on the screenshot that id and label point to the right element.
+7. Address windows by **uid** (stable) or unique title substring — never by list position.
+8. Never call `focus` — use `analyze --uid U` / `analyze --window "Title"`.
+9. After any action, use the newly returned screenshot; the old one is stale.
+10. Call `reset` when the task is done.
 
 If id and label do not match, the tool rejects the command and suggests corrections.
 

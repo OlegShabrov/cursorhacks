@@ -33,7 +33,14 @@ ANALYZE_TIMING_FILE = STATE_DIR / "analyze_timing.json"
 OCR_DAEMON_PID_FILE = STATE_DIR / "ocr_daemon.pid"
 OCR_DAEMON_CMD_FILE = STATE_DIR / "ocr_daemon_cmd.json"
 OCR_DAEMON_ACK_FILE = STATE_DIR / "ocr_daemon_ack.json"
+OCR_DAEMON_FINGERPRINT_FILE = STATE_DIR / "ocr_daemon_fingerprint.txt"
 OCR_FRAME_PREFIX = "ocr_frame_"
+
+OCR_LANGS_FILE = STATE_DIR / "ocr_langs.json"
+OCR_MODELS_DIR = STATE_DIR / "models"
+
+# Windows named mutex for exclusive CLI access (see instance_lock.py).
+INSTANCE_LOCK_NAME = r"Local\SniperCliLock"
 
 # Files that survive the per-analyze artifact sweep (IPC + persistent state).
 _STATE_SWEEP_PRESERVED = {
@@ -46,6 +53,8 @@ _STATE_SWEEP_PRESERVED = {
     OCR_DAEMON_PID_FILE.name,
     OCR_DAEMON_CMD_FILE.name,
     OCR_DAEMON_ACK_FILE.name,
+    OCR_DAEMON_FINGERPRINT_FILE.name,
+    OCR_LANGS_FILE.name,
 }
 
 # Files that survive `reset` (cache is kept for 30 days, daemon stays warm).
@@ -53,6 +62,8 @@ _STATE_RESET_PRESERVED = {
     OCR_CACHE_FILE.name,
     ANALYZE_TIMING_FILE.name,
     OCR_DAEMON_PID_FILE.name,
+    OCR_DAEMON_FINGERPRINT_FILE.name,
+    OCR_LANGS_FILE.name,
 }
 
 

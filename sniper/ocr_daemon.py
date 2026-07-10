@@ -28,6 +28,7 @@ import numpy as np
 from paths import (
     OCR_DAEMON_ACK_FILE,
     OCR_DAEMON_CMD_FILE,
+    OCR_DAEMON_FINGERPRINT_FILE,
     OCR_DAEMON_PID_FILE,
     OCR_FRAME_PREFIX,
     SCRIPT_DIR,
@@ -84,9 +85,32 @@ def kill_daemon() -> None:
         except Exception:
             pass
     OCR_DAEMON_PID_FILE.unlink(missing_ok=True)
+    OCR_DAEMON_FINGERPRINT_FILE.unlink(missing_ok=True)
+
+
+def _write_fingerprint(value: str) -> None:
+    OCR_DAEMON_FINGERPRINT_FILE.write_text(value, encoding="utf-8")
+
+
+def _read_fingerprint() -> str | None:
+    if not OCR_DAEMON_FINGERPRINT_FILE.is_file():
+        return None
+    try:
+        return OCR_DAEMON_FINGERPRINT_FILE.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+
+
+def _expected_fingerprint() -> str:
+    from ocr_langs import load_config
+
+    return str(load_config()["fingerprint"])
 
 
 def ensure_daemon_running() -> bool:
+    expected = _expected_fingerprint()
+    if _read_pid() is not None and _read_fingerprint() != expected:
+        kill_daemon()
     if _read_pid() is not None:
         return True
     ensure_state_dir()
@@ -177,7 +201,11 @@ def _serve() -> None:
     ensure_state_dir()
     OCR_DAEMON_PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
 
-    from ocr_engine import recognize_array
+    from ocr_engine import current_fingerprint, recognize_array, reset_pipeline
+
+    reset_pipeline()
+    fingerprint = current_fingerprint()
+    _write_fingerprint(fingerprint)
 
     # Warm the models with a tiny frame so the first real request is fast.
     recognize_array(np.full((32, 96, 3), 255, dtype=np.uint8), 0, 0)
@@ -195,6 +223,8 @@ def _serve() -> None:
             pass
         if recorded_pid != os.getpid():
             break  # another daemon took over
+        if _read_fingerprint() != fingerprint or _expected_fingerprint() != fingerprint:
+            break  # language/model selection changed
 
         raw = ""
         try:
@@ -234,6 +264,7 @@ def _serve() -> None:
             frame_path.unlink(missing_ok=True)
 
     OCR_DAEMON_PID_FILE.unlink(missing_ok=True)
+    OCR_DAEMON_FINGERPRINT_FILE.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

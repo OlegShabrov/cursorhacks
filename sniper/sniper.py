@@ -86,6 +86,8 @@ from overlay_client import (  # noqa: E402
     sync_agent_chrome,
 )
 from ocr_cache import recognize_words_cached  # noqa: E402
+from instance_lock import SniperBusyError, acquire_sniper_lock  # noqa: E402
+from ocr_langs import add_languages, list_catalog, reset_languages, set_languages  # noqa: E402
 from session import (  # noqa: E402
     SessionData,
     clear_session,
@@ -1026,6 +1028,51 @@ def cmd_reset(_args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_langs(args: argparse.Namespace) -> int:
+    try:
+        if args.langs_action == "set":
+            config = set_languages(args.codes)
+            payload = {
+                "ok": True,
+                "action": "langs",
+                "subaction": "set",
+                "current": config["languages"],
+                "models": config["models"],
+                "fingerprint": config["fingerprint"],
+                "message": "OCR languages saved and models ready.",
+            }
+        elif args.langs_action == "add":
+            config = add_languages(args.codes)
+            payload = {
+                "ok": True,
+                "action": "langs",
+                "subaction": "add",
+                "current": config["languages"],
+                "models": config["models"],
+                "fingerprint": config["fingerprint"],
+                "message": "OCR languages added and models ready.",
+            }
+        elif args.langs_action == "reset":
+            config = reset_languages()
+            payload = {
+                "ok": True,
+                "action": "langs",
+                "subaction": "reset",
+                "current": config["languages"],
+                "models": config["models"],
+                "fingerprint": config["fingerprint"],
+                "message": "OCR languages reset to default.",
+            }
+        else:
+            payload = {"ok": True, "action": "langs", "subaction": "show", **list_catalog()}
+        emit(payload)
+        return 0
+    except ValueError as exc:
+        return emit_error("InvalidLanguage", str(exc), action="langs", phase="idle")
+    except (OSError, RuntimeError, FileNotFoundError) as exc:
+        return emit_error(type(exc).__name__, str(exc), action="langs", phase="idle")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Image-first desktop automation via text and icon blocks."
@@ -1094,6 +1141,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     subparsers.add_parser("reset", help="Clear session and exit automation loop.")
     subparsers.add_parser("windows", help="List visible windows with stable uids and titles.")
+
+    langs_parser = subparsers.add_parser(
+        "langs",
+        help="Show or configure OCR target languages (persisted across sessions).",
+    )
+    langs_subparsers = langs_parser.add_subparsers(dest="langs_action")
+    langs_subparsers.add_parser("reset", help="Reset OCR languages to default ru+en.")
+    langs_set = langs_subparsers.add_parser("set", help="Replace OCR languages and download models.")
+    langs_set.add_argument("codes", nargs="+", help="Language codes, e.g. ru en de ja.")
+    langs_add = langs_subparsers.add_parser("add", help="Add OCR languages and download models.")
+    langs_add.add_argument("codes", nargs="+", help="Language codes to add.")
+
     window_selector_help = "Window uid from windows list, or unique title substring."
     focus_parser = subparsers.add_parser(
         "focus",
@@ -1114,49 +1173,60 @@ def main(argv: list[str] | None = None) -> int:
     configure_utf8_stdio()
     argv = list(argv if argv is not None else sys.argv[1:])
     if "--install-deps" in argv:
-        ensure_dependencies()
-        emit({"ok": True, "action": "install-deps", "phase": "idle", "message": "dependencies installed"})
+        with acquire_sniper_lock():
+            ensure_dependencies()
+            emit({"ok": True, "action": "install-deps", "phase": "idle", "message": "dependencies installed"})
         return 0
 
     parser = build_parser()
     args = parser.parse_args(argv)
     command = args.command
-    reclaim_stale_overlay()
-    caller_hwnd = get_foreground_hwnd()
 
     try:
-        if command == "windows":
-            return cmd_windows(args)
-        if command == "focus":
-            return cmd_focus(args)
-        if command == "minimize":
-            return cmd_window_action(args, action="minimize", operation=minimize_window)
-        if command == "maximize":
-            return cmd_window_action(args, action="maximize", operation=maximize_window)
-        if command == "close":
-            return cmd_window_action(args, action="close", operation=close_window)
-        if command == "analyze":
-            return cmd_analyze(args)
-        if command == "click":
-            return cmd_click(args)
-        if command == "dblclick":
-            return cmd_dblclick(args)
-        if command == "drag":
-            return cmd_drag(args)
-        if command == "type":
-            return cmd_type(args)
-        if command == "hotkey":
-            return cmd_hotkey(args)
-        if command == "scroll":
-            return cmd_scroll(args)
-        if command == "reset":
-            return cmd_reset(args)
+        with acquire_sniper_lock():
+            reclaim_stale_overlay()
+            caller_hwnd = get_foreground_hwnd()
+            try:
+                if command == "windows":
+                    return cmd_windows(args)
+                if command == "focus":
+                    return cmd_focus(args)
+                if command == "minimize":
+                    return cmd_window_action(args, action="minimize", operation=minimize_window)
+                if command == "maximize":
+                    return cmd_window_action(args, action="maximize", operation=maximize_window)
+                if command == "close":
+                    return cmd_window_action(args, action="close", operation=close_window)
+                if command == "analyze":
+                    return cmd_analyze(args)
+                if command == "click":
+                    return cmd_click(args)
+                if command == "dblclick":
+                    return cmd_dblclick(args)
+                if command == "drag":
+                    return cmd_drag(args)
+                if command == "type":
+                    return cmd_type(args)
+                if command == "hotkey":
+                    return cmd_hotkey(args)
+                if command == "scroll":
+                    return cmd_scroll(args)
+                if command == "reset":
+                    return cmd_reset(args)
+                if command == "langs":
+                    return cmd_langs(args)
 
-        parser.print_help()
-        return 0
-    finally:
-        restore_foreground(caller_hwnd)
-        stop_overlay()
+                parser.print_help()
+                return 0
+            finally:
+                restore_foreground(caller_hwnd)
+                stop_overlay()
+    except SniperBusyError:
+        return emit_error(
+            "AnotherSniperBusy",
+            "Another sniper command is running. Wait and retry; never run sniper in parallel.",
+            phase="idle",
+        )
 
 
 if __name__ == "__main__":

@@ -34,6 +34,10 @@ Every action returns a screenshot and windows list captured **after** the action
 | `type N "label" TEXT [--enter]` | Click block N (label verified), type text, return post-action screenshot |
 | `scroll N "label" DIR [--steps N]` | Scroll over block N: up/down = wheel, left/right = Shift+wheel |
 | `hotkey KEYS` | Key combination with on-screen countdown, return post-action screenshot |
+| `langs` | Show OCR language config, available codes, installed models |
+| `langs set CODES...` | Set OCR languages (downloads models), persisted across sessions |
+| `langs add CODES...` | Add OCR languages to current selection |
+| `langs reset` | Reset OCR languages to default `ru en` |
 | `minimize W` / `maximize W` / `close W` | Window management; W = uid or unique title substring |
 | `reset` | End session |
 
@@ -71,6 +75,8 @@ If id and label match, the tool executes immediately — no hover, no confirm, n
 
 ## Rules
 
+- **Never run sniper commands in parallel.** If you get `AnotherSniperBusy`, wait and retry one command at a time.
+- **Non-English UI:** run `langs set ru en` (or other codes) before `analyze`. Check `langs` for available codes.
 - Address windows by **uid** or unique title — never by list position.
 - The screenshot is the single source of truth. Study the full image every time.
 - Block numbers only from black square badges.

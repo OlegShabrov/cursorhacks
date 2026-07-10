@@ -35,6 +35,7 @@ import numpy as np
 from PIL import Image
 
 from ocr_engine import OcrWord, recognize_array
+from ocr_langs import models_fingerprint
 from paths import OCR_CACHE_FILE, ensure_state_dir
 
 GRID_COLS = 20
@@ -82,7 +83,7 @@ def _grid_hashes(array: np.ndarray) -> list[str]:
 
 
 def _entry_key(width: int, height: int, origin_x: int, origin_y: int) -> str:
-    return f"{width}x{height}@{origin_x},{origin_y}"
+    return f"{models_fingerprint()}|{width}x{height}@{origin_x},{origin_y}"
 
 
 def _load_entries() -> dict[str, Any]:
@@ -90,6 +91,8 @@ def _load_entries() -> dict[str, Any]:
         if not OCR_CACHE_FILE.is_file():
             return {}
         data = json.loads(OCR_CACHE_FILE.read_text(encoding="utf-8"))
+        if data.get("models_fingerprint") != models_fingerprint():
+            return {}
         entries = data.get("entries", {})
     except (json.JSONDecodeError, OSError):
         return {}
@@ -111,7 +114,13 @@ def _save_entries(entries: dict[str, Any]) -> None:
         )
         entries = dict(ordered[:MAX_CACHE_ENTRIES])
     tmp_path = OCR_CACHE_FILE.with_suffix(".tmp")
-    tmp_path.write_text(json.dumps({"entries": entries}, ensure_ascii=False), encoding="utf-8")
+    tmp_path.write_text(
+        json.dumps(
+            {"models_fingerprint": models_fingerprint(), "entries": entries},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
     tmp_path.replace(OCR_CACHE_FILE)
 
 
