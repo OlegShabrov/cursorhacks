@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+.venv/
+venv/
+.env
+
+# Local backup copy (not the canonical sniper tree)
+sniper — копия/
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
